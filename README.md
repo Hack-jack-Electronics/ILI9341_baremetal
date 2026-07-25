@@ -1,148 +1,60 @@
-\# ILI9341 Bare-Metal Driver for STM32F103
-
-
+# ILI9341 Bare-Metal Driver for STM32F103
 
 Custom register-level driver for the ILI9341 240x320 TFT on STM32F103 (Blue Pill). No HAL, no libraries — just direct register poking.
 
-
-
-\## Wiring
-
-
+## Wiring
 
 | TFT Pin | STM32 Pin |
-
 |---------|-----------|
-
 | CS | PA4 |
-
 | SCK | PA5 |
-
 | MOSI | PA7 |
-
 | DC | PA1 |
-
 | RESET | PA0 |
-
 | LED | PA2 (backlight) |
 
+## Files
 
+- `gp_drive.c/h` — GPIO init/read/write via registers
+- `SPI_drive.c/h` — SPI1/SPI2 bare-metal TX
+- `systick.c/h` — millisecond delays using SysTick
+- `tft_drive.c/h` — ILI9341 init, drawing, fonts, DMA
+- `main.c` — animated face demo (5 emotions + blink + eye movement)
 
-\## What's Inside
+## How It Works
 
+**Init:** `ILI9341_Init()` sends the full power-on sequence over SPI1 — reset, power control registers, gamma tables, sleep out, display on.
 
+**Drawing:** `set_box()` defines a pixel window, then `ILI9341_DrawColor()` pushes 16-bit RGB565 pixels. `ILI9341_WriteStr_Optimized()` draws 5x8 ASCII text from a built-in font table.
 
-\- `gp\_drive.c` — GPIO init/read/write via registers
+**DMA:** Full frame buffer is 153 KB — too big for 20 KB RAM. Using a 35-row partial buffer (16.8 KB) blasted in 9 chunks via DMA1 Channel3 → SPI1_TX. Much faster for solid fills.
 
-\- `SPI\_drive.c` — SPI1/SPI2 bare-metal TX
+## Demo
 
-\- `systick.c` — millisecond delays using SysTick
+Cycles through: **Happy → Surprised → Angry → Sad → Neutral**
 
-\- `tft\_drive.c` — ILI9341 init, drawing, fonts, DMA
+Each face has procedural eyes, eyebrows, and mouth shapes. Blink and look-around animations between emotions.
 
-\- `main.c` — animated face demo (5 emotions + blink + eye movement)
+## Known Bugs
 
+| Bug | File | Fix |
+|-----|------|-----|
+| SPI2 CS uses PA12 instead of PB12 | `SPI_drive.c` | Change to `W_GP(PB,12,0)` |
+| `set_pos()` hardcodes 239/319 | `tft_drive.c` | Use `LCD_WIDTH-1` / `LCD_HEIGHT-1` |
+| No Y bounds check in text render | `tft_drive.c` | Add `y + 7 &lt; LCD_HEIGHT` check |
 
+## Build
 
-\## How the Driver Works
+1. Add all `.c` files to STM32 project
+2. Include header paths
+3. Flash to STM32F103 @ 72 MHz
 
+## Performance
 
+- Pixel-by-pixel fill: ~2-3 FPS
+- Box-optimized: ~15-20 FPS
+- DMA (35-row chunks): ~30-40 FPS
 
-\### Init Sequence
+---
 
-`ILI9341\_Init()` sends the full power-on sequence: reset → power control registers → gamma tables → sleep out → display on. All over SPI1 at Mode 0.
-
-
-
-\### Drawing
-
-\- `set\_box()` defines a pixel window (column + row address)
-
-\- `ILI9341\_DrawColor()` pushes one 16-bit RGB565 pixel
-
-\- `ILI9341\_FillScreen()` fills the whole screen (slow, pixel-by-pixel)
-
-\- `ILI9341\_WriteStr\_Optimized()` draws 5x8 ASCII text using a built-in font table
-
-
-
-\### DMA Mode
-
-Full 240x320x2 frame buffer = 153 KB — won't fit in 20 KB RAM. So I use a \*\*35-row partial buffer\*\* (16.8 KB) and blast it in 9 chunks via DMA1 Channel3 → SPI1\_TX. Way faster for solid fills.
-
-
-
-\## Demo
-
-
-
-`main.c` cycles through: \*\*Happy → Surprised → Angry → Sad → Neutral\*\*
-
-
-
-Each face has:
-
-\- Procedural eyes (open/close + look direction)
-
-\- Eyebrows (flat, slanted, raised)
-
-\- Mouth shapes (smile, frown, gritted, O, neutral)
-
-
-
-Plus blink and look-around animations between emotions.
-
-
-
-\## Known Issues
-
-
-
-| Bug | Where | Fix |
-
-|-----|-------|-----|
-
-| SPI2 CS uses `PA12` instead of `PB12` | `SPI\_drive.c:spi\_msg()` | Change to `W\_GP(PB,12,0)` |
-
-| `set\_pos()` hardcodes 239/319 | `tft\_drive.c` | Use `LCD\_WIDTH-1` / `LCD\_HEIGHT-1` |
-
-| No Y bounds check in text render | `tft\_drive.c` | Add `y + 7 \&lt; LCD\_HEIGHT` check |
-
-
-
-\## Building
-
-
-
-1\. Add all `.c` files to your STM32 project
-
-2\. Include header paths
-
-3\. Flash to STM32F103 @ 72 MHz
-
-4\. Power up — face should animate immediately
-
-
-
-\## Performance
-
-
-
-| Method | Speed |
-
-|--------|-------|
-
-| Pixel-by-pixel fill | \~2-3 FPS |
-
-| Box-optimized | \~15-20 FPS |
-
-| DMA (35-row chunks) | \~30-40 FPS |
-
-
-
-\---
-
-
-
-Built from scratch for learning. Feel free to fork and break things.
-
+Built from scratch for learning.
